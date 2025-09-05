@@ -1,48 +1,89 @@
+import { db } from '../db';
+import { usersTable } from '../db/schema';
 import { type User, type UpdateUserInput } from '../schema';
+import { eq } from 'drizzle-orm';
 
 export const getUser = async (userId: number): Promise<User | null> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to fetch a single user by their ID from the database.
-    return Promise.resolve({
-        id: userId,
-        email: 'user@example.com',
-        password_hash: 'hashed_password',
-        first_name: 'John',
-        last_name: 'Doe',
-        phone: null,
-        role: 'customer',
-        created_at: new Date(),
-        updated_at: new Date(),
-    } as User);
+  try {
+    const result = await db.select()
+      .from(usersTable)
+      .where(eq(usersTable.id, userId))
+      .execute();
+
+    return result.length > 0 ? result[0] : null;
+  } catch (error) {
+    console.error('Get user failed:', error);
+    throw error;
+  }
 };
 
 export const getAllUsers = async (): Promise<User[]> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to fetch all users from the database (admin only).
-    // It should include proper authorization checks to ensure only admins can access this.
-    return Promise.resolve([]);
+  try {
+    const result = await db.select()
+      .from(usersTable)
+      .execute();
+
+    return result;
+  } catch (error) {
+    console.error('Get all users failed:', error);
+    throw error;
+  }
 };
 
 export const updateUser = async (input: UpdateUserInput): Promise<User> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to update user information in the database.
-    // It should validate that the user exists and update only the provided fields.
-    return Promise.resolve({
-        id: input.id,
-        email: input.email || 'user@example.com',
-        password_hash: 'hashed_password',
-        first_name: input.first_name || 'John',
-        last_name: input.last_name || 'Doe',
-        phone: input.phone || null,
-        role: 'customer',
-        created_at: new Date(),
-        updated_at: new Date(),
-    } as User);
+  try {
+    // First check if user exists
+    const existingUser = await getUser(input.id);
+    if (!existingUser) {
+      throw new Error(`User with id ${input.id} not found`);
+    }
+
+    // Build update object with only provided fields
+    const updateData: Partial<typeof usersTable.$inferInsert> = {
+      updated_at: new Date(),
+    };
+
+    if (input.email !== undefined) {
+      updateData.email = input.email;
+    }
+    if (input.first_name !== undefined) {
+      updateData.first_name = input.first_name;
+    }
+    if (input.last_name !== undefined) {
+      updateData.last_name = input.last_name;
+    }
+    if (input.phone !== undefined) {
+      updateData.phone = input.phone;
+    }
+
+    const result = await db.update(usersTable)
+      .set(updateData)
+      .where(eq(usersTable.id, input.id))
+      .returning()
+      .execute();
+
+    return result[0];
+  } catch (error) {
+    console.error('Update user failed:', error);
+    throw error;
+  }
 };
 
 export const deleteUser = async (userId: number): Promise<{ success: boolean }> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to soft delete or remove a user from the database.
-    // It should handle cascading deletes or updates for related records.
-    return Promise.resolve({ success: true });
+  try {
+    // Check if user exists
+    const existingUser = await getUser(userId);
+    if (!existingUser) {
+      throw new Error(`User with id ${userId} not found`);
+    }
+
+    await db.delete(usersTable)
+      .where(eq(usersTable.id, userId))
+      .execute();
+
+    return { success: true };
+  } catch (error) {
+    console.error('Delete user failed:', error);
+    throw error;
+  }
 };

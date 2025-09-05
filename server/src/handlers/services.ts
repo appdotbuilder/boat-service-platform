@@ -1,94 +1,177 @@
+import { db } from '../db';
+import { servicesTable } from '../db/schema';
 import { type Service, type CreateServiceInput, type UpdateServiceInput } from '../schema';
+import { eq, isNull } from 'drizzle-orm';
 
 export const createService = async (input: CreateServiceInput): Promise<Service> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to create a new service offering.
-    // For default services (provider_id is null), only admins should be able to create them.
-    // For custom services, service providers should be able to create them for their business.
-    return Promise.resolve({
-        id: 0,
+  try {
+    const result = await db.insert(servicesTable)
+      .values({
         provider_id: input.provider_id,
         name: input.name,
         description: input.description,
-        price: input.price,
-        service_type: input.service_type,
-        created_at: new Date(),
-        updated_at: new Date(),
-    } as Service);
+        price: input.price.toString(), // Convert number to string for numeric column
+        service_type: input.service_type
+      })
+      .returning()
+      .execute();
+
+    // Convert numeric fields back to numbers before returning
+    const service = result[0];
+    return {
+      ...service,
+      price: parseFloat(service.price) // Convert string back to number
+    };
+  } catch (error) {
+    console.error('Service creation failed:', error);
+    throw error;
+  }
 };
 
 export const getService = async (serviceId: number): Promise<Service | null> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to fetch a single service by its ID.
-    return Promise.resolve({
-        id: serviceId,
-        provider_id: 1,
-        name: 'Boat Engine Maintenance',
-        description: 'Complete engine inspection, oil change, and basic repairs',
-        price: 250,
-        service_type: 'default',
-        created_at: new Date(),
-        updated_at: new Date(),
-    } as Service);
+  try {
+    const result = await db.select()
+      .from(servicesTable)
+      .where(eq(servicesTable.id, serviceId))
+      .execute();
+
+    if (result.length === 0) {
+      return null;
+    }
+
+    // Convert numeric fields back to numbers
+    const service = result[0];
+    return {
+      ...service,
+      price: parseFloat(service.price)
+    };
+  } catch (error) {
+    console.error('Failed to get service:', error);
+    throw error;
+  }
 };
 
 export const getServicesByProvider = async (providerId: number): Promise<Service[]> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to fetch all services offered by a specific service provider.
-    // It should validate that the requesting user is the service provider or an admin.
-    return Promise.resolve([]);
+  try {
+    const result = await db.select()
+      .from(servicesTable)
+      .where(eq(servicesTable.provider_id, providerId))
+      .execute();
+
+    // Convert numeric fields back to numbers for all services
+    return result.map(service => ({
+      ...service,
+      price: parseFloat(service.price)
+    }));
+  } catch (error) {
+    console.error('Failed to get services by provider:', error);
+    throw error;
+  }
 };
 
 export const getAllServices = async (): Promise<Service[]> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to fetch all available services for browsing.
-    // It should include both default services and services from all providers.
-    return Promise.resolve([]);
+  try {
+    const result = await db.select()
+      .from(servicesTable)
+      .execute();
+
+    // Convert numeric fields back to numbers for all services
+    return result.map(service => ({
+      ...service,
+      price: parseFloat(service.price)
+    }));
+  } catch (error) {
+    console.error('Failed to get all services:', error);
+    throw error;
+  }
 };
 
 export const getDefaultServices = async (): Promise<Service[]> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to fetch all default services (provider_id is null).
-    // These are the base services that all customers can see and book from any provider.
-    return Promise.resolve([]);
+  try {
+    const result = await db.select()
+      .from(servicesTable)
+      .where(isNull(servicesTable.provider_id))
+      .execute();
+
+    // Convert numeric fields back to numbers for all services
+    return result.map(service => ({
+      ...service,
+      price: parseFloat(service.price)
+    }));
+  } catch (error) {
+    console.error('Failed to get default services:', error);
+    throw error;
+  }
 };
 
 export const updateService = async (input: UpdateServiceInput): Promise<Service> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to update service information.
-    // It should validate that the service exists and belongs to the requesting provider (or admin for default services).
-    return Promise.resolve({
-        id: input.id,
-        provider_id: 1,
-        name: input.name || 'Boat Engine Maintenance',
-        description: input.description || 'Complete engine inspection, oil change, and basic repairs',
-        price: input.price || 250,
-        service_type: 'default',
-        created_at: new Date(),
-        updated_at: new Date(),
-    } as Service);
+  try {
+    // Build update object with only provided fields
+    const updateData: any = {};
+    if (input.name !== undefined) updateData.name = input.name;
+    if (input.description !== undefined) updateData.description = input.description;
+    if (input.price !== undefined) updateData.price = input.price.toString(); // Convert number to string
+
+    // Add updated_at timestamp
+    updateData.updated_at = new Date();
+
+    const result = await db.update(servicesTable)
+      .set(updateData)
+      .where(eq(servicesTable.id, input.id))
+      .returning()
+      .execute();
+
+    if (result.length === 0) {
+      throw new Error(`Service with id ${input.id} not found`);
+    }
+
+    // Convert numeric fields back to numbers
+    const service = result[0];
+    return {
+      ...service,
+      price: parseFloat(service.price)
+    };
+  } catch (error) {
+    console.error('Service update failed:', error);
+    throw error;
+  }
 };
 
 export const deleteService = async (serviceId: number): Promise<{ success: boolean }> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to delete a service.
-    // It should handle cleanup of related bookings and validate ownership/permissions.
-    return Promise.resolve({ success: true });
+  try {
+    const result = await db.delete(servicesTable)
+      .where(eq(servicesTable.id, serviceId))
+      .returning()
+      .execute();
+
+    return { success: result.length > 0 };
+  } catch (error) {
+    console.error('Service deletion failed:', error);
+    throw error;
+  }
 };
 
 export const createCustomServiceForCustomer = async (input: CreateServiceInput & { customer_id: number }): Promise<Service> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to create a custom service specifically for a customer after inspection.
-    // This is used by service providers to add tailored services after consultation.
-    // It should validate that the requesting user is a service provider.
-    return Promise.resolve({
-        id: 0,
+  try {
+    const result = await db.insert(servicesTable)
+      .values({
         provider_id: input.provider_id,
         name: input.name,
         description: input.description,
-        price: input.price,
-        service_type: 'custom',
-        created_at: new Date(),
-        updated_at: new Date(),
-    } as Service);
+        price: input.price.toString(), // Convert number to string for numeric column
+        service_type: 'custom' // Force custom type for this handler
+      })
+      .returning()
+      .execute();
+
+    // Convert numeric fields back to numbers before returning
+    const service = result[0];
+    return {
+      ...service,
+      price: parseFloat(service.price) // Convert string back to number
+    };
+  } catch (error) {
+    console.error('Custom service creation failed:', error);
+    throw error;
+  }
 };

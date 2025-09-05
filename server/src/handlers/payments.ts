@@ -1,20 +1,45 @@
+import { db } from '../db';
+import { paymentsTable, bookingsTable } from '../db/schema';
 import { type Payment, type CreatePaymentInput } from '../schema';
+import { eq } from 'drizzle-orm';
 
 export const createPayment = async (input: CreatePaymentInput): Promise<Payment> => {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is to create a payment record and process the payment.
-    // It should integrate with payment processors (Stripe, PayPal, etc.) and handle payment validation.
-    // It should also validate that the booking exists and belongs to the requesting customer.
-    return Promise.resolve({
-        id: 0,
+  try {
+    // First, verify that the booking exists
+    const booking = await db.select()
+      .from(bookingsTable)
+      .where(eq(bookingsTable.id, input.booking_id))
+      .execute();
+
+    if (booking.length === 0) {
+      throw new Error('Booking not found');
+    }
+
+    // Generate a transaction ID for the payment
+    const transactionId = `txn_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+    // Insert payment record
+    const result = await db.insert(paymentsTable)
+      .values({
         booking_id: input.booking_id,
-        amount: input.amount,
-        payment_status: 'pending',
+        amount: input.amount.toString(), // Convert number to string for numeric column
         payment_method: input.payment_method,
-        transaction_id: null,
-        created_at: new Date(),
-        updated_at: new Date(),
-    } as Payment);
+        transaction_id: transactionId,
+        payment_status: 'pending' // Default status
+      })
+      .returning()
+      .execute();
+
+    // Convert numeric fields back to numbers before returning
+    const payment = result[0];
+    return {
+      ...payment,
+      amount: parseFloat(payment.amount) // Convert string back to number
+    };
+  } catch (error) {
+    console.error('Payment creation failed:', error);
+    throw error;
+  }
 };
 
 export const getPayment = async (paymentId: number): Promise<Payment | null> => {
